@@ -20,4 +20,6 @@ COPY winval_blastbox/ /app/winval_blastbox/
 
 USER 10001
 EXPOSE 8099
-CMD ["uvicorn", "winval_blastbox.ingress:app", "--host", "0.0.0.0", "--port", "8099"]
+# serve.py refuses to start without a bearer key (WINVAL_API_KEY_FILE / WINVAL_API_KEY, or the explicit
+# WINVAL_INSECURE_NO_AUTH=1 dev opt-out) and passes --ssl-certfile/--ssl-keyfile when WINVAL_TLS_CERT + WINVAL_TLS_KEY are set
+CMD ["python", "-m", "winval_blastbox.serve"]

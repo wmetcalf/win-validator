@@ -44,10 +44,18 @@ services:
       BLASTBOX_DATABASE_URL: postgresql://winval:${WINVAL_PG_PASSWORD_URLENC:?set in /etc/winval/compose.env by deploy/README.md (percent-encoded password)}@postgres:5432/winval
       WINVAL_JOB_ROOT: /var/lib/winval/jobs
       AUTHENTICODE_MAX_UPLOAD_MB: "${WINVAL_UPLOAD_MB:-1024}"   # compose.env may raise it — together with WINVAL_SPOOL_SIZE below and the pool-manager unit's value
+      # bearer key (REQUIRED — the ingress refuses to start without one): a FILE in the read-only secret mount below,
+      # never a literal here. Every route but GET /healthz needs `Authorization: Bearer <key>` (deploy/README.md mints it)
+      WINVAL_API_KEY_FILE: /run/winval/api_key
+      # optional native TLS: set both in compose.env to paths INSIDE the mount, e.g. /run/winval/tls.crt + /run/winval/tls.key
+      WINVAL_TLS_CERT: "${WINVAL_TLS_CERT:-}"
+      WINVAL_TLS_KEY: "${WINVAL_TLS_KEY:-}"
     volumes:
       - /var/lib/winval/jobs:/var/lib/winval/jobs   # SHARED host path with the pool-manager
+      - ${WINVAL_SECRETS_DIR:-/etc/winval/ingress}:/run/winval:ro   # api_key (+ tls.crt/tls.key): root:10001 0640
     ports:
-      - "8099:8099"
+      # loopback by default: set WINVAL_BIND in compose.env to the host IP Loadout reaches (never publish on 0.0.0.0 by accident)
+      - "${WINVAL_BIND:-127.0.0.1}:8099:8099"
     user: "10001:10001"
     read_only: true            # defense-in-depth: only the job_root volume + /tmp are writable
     tmpfs:

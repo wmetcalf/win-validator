@@ -61,6 +61,12 @@ sudo install -m 0600 "$PACKER/keys/build_key" /etc/winval/win_golden        # AU
 sudo sh deploy/compose-env.sh --mint
 # compose.env also takes WINVAL_UPLOAD_MB (the ingress upload cap, default 1024 — set AUTHENTICODE_MAX_UPLOAD_MB in
 # winval.env alike) and WINVAL_SPOOL_SIZE (the ingress spool tmpfs, default 2g, keep it >= 2x the cap); add them by hand
+# the ingress's bearer key (REQUIRED — without it the container exits at start; see "Ingress authentication + TLS"
+# below). Minted straight into a root:10001 0640 file, never echoed; re-running keeps an existing key
+sudo install -d -m 0750 -o root -g 10001 /etc/winval/ingress
+sudo sh -c 'umask 027; f=/etc/winval/ingress/api_key; [ -s "$f" ] || openssl rand -hex 32 > "$f"; chgrp 10001 "$f"'
+# compose.env also takes WINVAL_BIND (the host address 8099 is published on — default 127.0.0.1; set it to the
+# host IP Loadout reaches) and, for https, WINVAL_TLS_CERT / WINVAL_TLS_KEY (below)
 # every compose invocation from now on carries the env file, or a later `up` would recreate the
 # ingress with the 'winval' fallback password against a volume that holds the real one
 sudo docker compose --env-file /etc/winval/compose.env -f deploy/docker-compose.yml up --build -d
@@ -103,7 +109,38 @@ planted symlink or directory at the base path is refused). `rotate()` publishes 
 publishing a golden, and a failed build leaves no candidate behind. The RAM base has ONE name,
 `AUTHENTICODE_GOLDEN_BASE`, read by the pool, both units and the rotator.
 
-UI + API at <http://localhost:8099/>.
+API at `http(s)://${WINVAL_BIND}:8099/` — every route but `GET /healthz` needs the bearer key (below).
+
+## Ingress authentication + TLS
+
+Every route except `GET /healthz` requires `Authorization: Bearer <key>` (scheme case-insensitive, exactly one
+`Authorization` header, compared in constant time); anything else is a `401` with `WWW-Authenticate: Bearer`. The check
+is the outermost ASGI layer and decides from the headers alone, so an unauthenticated `POST /scan` is refused before a
+byte of its body is read — nothing reaches the multipart spool.
+
+```text
+WINVAL_API_KEY_FILE       file holding the key (compose: /run/winval/api_key, from /etc/winval/ingress/api_key)
+WINVAL_API_KEY            the key itself — used ONLY when WINVAL_API_KEY_FILE is unset
+WINVAL_INSECURE_NO_AUTH   "1" = serve WITHOUT auth when no key is set (local development only; logs a loud warning)
+WINVAL_TLS_CERT           PEM cert (chain) — set BOTH for https, neither for http; one alone refuses to start
+WINVAL_TLS_KEY            PEM private key
+WINVAL_BIND               compose only: host address the port is published on (default 127.0.0.1)
+WINVAL_SECRETS_DIR        compose only: host dir mounted read-only at /run/winval (default /etc/winval/ingress)
+```
+
+- **Key rule.** The file wins when both are set; a set-but-unreadable or empty file is a refusal, never a fall back
+  to `WINVAL_API_KEY`. The key is stripped of surrounding whitespace, must be >= 32 characters of visible ASCII
+  (no inner spaces). No usable key and no `WINVAL_INSECURE_NO_AUTH=1` → the ingress refuses to start (import-time
+  `AuthConfigError`; the container's `python -m winval_blastbox.serve` exits with the reason).
+- **Minting.** `openssl rand -hex 32` into `/etc/winval/ingress/api_key`, `root:10001` `0640` (the bring-up block
+  above). To rotate: write the new key, `docker compose ... up -d --force-recreate ingress`, then update Loadout.
+- **TLS.** Put the server cert + key (issued by your private CA, with the host name/IP Loadout dials in its SAN) in
+  the same dir as `tls.crt` / `tls.key` (`root:10001`, `0640`) and add to `/etc/winval/compose.env`:
+  `WINVAL_TLS_CERT=/run/winval/tls.crt` and `WINVAL_TLS_KEY=/run/winval/tls.key` (paths INSIDE the container).
+- **Loadout.** Its authenticode client sets `LOADOUT_AUTHENTICODE_URL=https://<host>:8099`,
+  `LOADOUT_AUTHENTICODE_API_KEY` (the same key) and `LOADOUT_AUTHENTICODE_CA_FILE` (the private CA that issued
+  `tls.crt`).
+- The built-in browser UI at `/` is behind the same key, so a plain browser gets the 401; use the API (or Loadout).
 
 ## Upgrading an existing deployment
 
@@ -191,8 +228,8 @@ to 30 min behind a rotation's lock, then re-copy the RAM base (below).
 - **Postgres** (not sqlite) is the cross-boundary store — a real broker beats a sqlite file shared
   over a container/host bind-mount. Redis also works as the shared store when BOTH tiers point at it — which the shipped compose does not: its ingress is wired to its own Postgres service, so with this compose the pool-manager's `BLASTBOX_DATABASE_URL` must be that Postgres.
 - **Worker network = a private namespace, no egress.** Each worker's tap lives in its own network namespace with no
-  uplink and no route, so a worker cannot reach the host (the ingress publishes 8099 on all interfaces with no
-  authentication; Postgres is on 127.0.0.1), a sibling, or the internet — structurally, with no host firewall rule.
+  uplink and no route, so a worker cannot reach the host (the ingress publishes 8099 on `WINVAL_BIND` behind a
+  bearer key; Postgres is on 127.0.0.1), a sibling, or the internet — structurally, with no host firewall rule.
   The pool-manager talks to the agent from inside the namespace. A `snapshot-revert` makes libvirt reopen the tap by
   name in the host namespace, so the tap is moved home (down, unaddressed) for the revert and back after it.
 - **`/cert/{tbs}` on the ingress** searches the newest 2000 scans of its store and says so in the answer's
