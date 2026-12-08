@@ -287,7 +287,8 @@ def test_orchestrator_pane_keeps_its_lifecycle_status(tmp_path, pool, monkeypatc
 
 def _ingress(monkeypatch, tmp_path):
     from blastbox.host.jobs.memory import InMemoryJobStore
-    import winval_blastbox.ingress as ingress
+    from conftest import import_ingress
+    ingress = import_ingress(monkeypatch)
     monkeypatch.setattr(ingress, "_store", InMemoryJobStore())
     monkeypatch.setattr(ingress, "JOB_ROOT", tmp_path / "jobs")
     return ingress
@@ -428,8 +429,9 @@ def test_orchestrator_refuses_bad_params(monkeypatch, rev, scripts):
     assert e.value.status_code == 400
 
 
-def test_ingress_param_vocabulary_is_the_engines():
-    import winval_blastbox.ingress as ingress
+def test_ingress_param_vocabulary_is_the_engines(monkeypatch):
+    from conftest import import_ingress
+    ingress = import_ingress(monkeypatch)
     assert {k: "|".join(v) for k, v in ingress._PARAM_FIELDS.values()} == eng.KNOB_VALUES
 
 

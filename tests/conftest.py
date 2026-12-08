@@ -133,6 +133,20 @@ def as_root(gr, monkeypatch):
     monkeypatch.setattr(os, "geteuid", lambda: 0)
 
 
+# The bearer key the in-process ingress is imported under (tests/test_ingress_auth.py). Test-only, never deployed.
+TEST_API_KEY = "test-key-" + "k" * 40
+
+
+def import_ingress(monkeypatch):
+    """winval_blastbox.ingress, imported (once per interpreter) under TEST_API_KEY.
+
+    The ingress refuses to import without a key, and clean_env removes every WINVAL_* variable; the module is cached,
+    so whichever test imports it first fixes the key for the session — always this one."""
+    monkeypatch.setenv("WINVAL_API_KEY", TEST_API_KEY)
+    import winval_blastbox.ingress as ingress
+    return ingress
+
+
 def module_global(name: str, env: dict[str, str], module: str = "golden_rotate"):
     """Import `module` in a fresh interpreter under `env` and return repr() of a global.
 

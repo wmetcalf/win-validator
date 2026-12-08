@@ -9,8 +9,11 @@ jobs across that boundary and writes the verdict back as the Job's ``result_summ
 
     BLASTBOX_DATABASE_URL   shared JobStore (sqlite:///… | postgresql://… | redis://…)
     WINVAL_JOB_ROOT         shared dir for spooled inputs (default /var/lib/winval/jobs)
+    WINVAL_API_KEY_FILE     bearer key file (or WINVAL_API_KEY) — REQUIRED: without one the import raises (auth.py);
+                            WINVAL_INSECURE_NO_AUTH=1 opts out for local development only
+    WINVAL_TLS_CERT/_KEY    optional: serve https (serve.py)
 
-Run:  uvicorn winval_blastbox.ingress:app --host 0.0.0.0 --port 8099
+Run:  python -m winval_blastbox.serve      (uvicorn on 0.0.0.0:8099, https when WINVAL_TLS_CERT + WINVAL_TLS_KEY are set)
 """
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ from blastbox.host.jobs.factory import build_job_store_from_env
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
 
+from .auth import BearerAuth, load_api_key
 from .body_cap import FRAMING_SLACK, BodyCap
 from .revocation import verdict_cert_tbs, verdict_revocation, verdict_status
 from .knobs import ENGINE, upload_mb
@@ -31,6 +35,7 @@ JOB_ROOT = Path(os.environ.get("WINVAL_JOB_ROOT", "/var/lib/winval/jobs"))
 MAX_BYTES = upload_mb() * 1024 * 1024   # the pool-manager enforces the same bound on what it copies: set both tiers alike
 CERT_SCAN_LIMIT = 2000   # /cert/{tbs} searches the newest rows only: it answers "seen in the last N scans", and SAYS so (scanned/truncated)
 
+_API_KEY = load_api_key()   # FIRST: no key (and no explicit insecure opt-out) refuses to start before the store is touched
 _store = build_job_store_from_env()
 app = FastAPI(title="win-validator ingress")
 
@@ -302,4 +307,6 @@ refresh();setInterval(refresh,5000);
 </script></body></html>"""
 
 _inner_app = app
-app = BodyCap(_inner_app, MAX_BYTES + FRAMING_SLACK)   # what uvicorn serves: the cap runs BEFORE the multipart parser spools a part
+# what uvicorn serves, outermost first: the bearer check answers from the headers alone (an unauthenticated request is
+# refused before a byte of its body is received), then the cap runs BEFORE the multipart parser spools a part
+app = BearerAuth(BodyCap(_inner_app, MAX_BYTES + FRAMING_SLACK), _API_KEY)

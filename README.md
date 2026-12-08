@@ -175,7 +175,9 @@ python -m blastbox.contract.engine_contract check blastbox-engine.toml <output>/
 ## Quickstart
 
 Full bring-up (the ingress/pool-manager privilege split, the rolling-golden timer) is in
-[`deploy/README.md`](deploy/README.md). The single-host orchestrator:
+[`deploy/README.md`](deploy/README.md). The ingress requires a bearer key (`WINVAL_API_KEY_FILE` /
+`WINVAL_API_KEY`; every route but `GET /healthz`) and serves https when `WINVAL_TLS_CERT` + `WINVAL_TLS_KEY` are set —
+see "Ingress authentication + TLS" there. The single-host orchestrator:
 
 ```sh
 # on the libvirt host, AS ROOT (each worker's network namespace needs it) — warms the VM pool at startup
