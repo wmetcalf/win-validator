@@ -1,10 +1,11 @@
-"""Send aggregate measurements only. Never open a socket on the Windows worker."""
+"""Send aggregate measurements only. Never listen on the Windows worker."""
 import hashlib
 import hmac
 import http.client
 import json
 import os
 from pathlib import Path
+import socket
 import time
 
 import psycopg
@@ -32,6 +33,19 @@ def ready():
         return False
 
 
+class HeartbeatConnection(http.client.HTTPConnection):
+    def connect(self):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            sock.settimeout(self.timeout)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"bbwg0\0")
+            sock.connect((self.host, self.port))
+            self.sock = sock
+        except BaseException:
+            sock.close()
+            raise
+
+
 def report(serving, running):
     labels = '{engine="authenticode",tier="vm"}'
     metrics = (generate_latest(registry).decode() +
@@ -39,7 +53,7 @@ def report(serving, running):
                f'blastbox_worker_serving{labels} {int(serving)}\n'
                f'blastbox_jobs_in_flight {running}\n')
     body = json.dumps(dict(node='winval', version=__version__, metrics=metrics, at=time.time_ns())).encode()
-    conn = http.client.HTTPConnection('10.77.0.1',18556,timeout=4)
+    conn = HeartbeatConnection('10.77.0.1',18556,timeout=4)
     try:
         conn.request('POST','/heartbeat',body,{'X-Signature':hmac.new(key,body,hashlib.sha256).hexdigest()})
         status = conn.getresponse().status

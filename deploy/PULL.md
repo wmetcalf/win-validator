@@ -57,3 +57,13 @@ restart and retention procedures for the local jobs.
 Test by stopping only winval-pull, submitting a benign fixture and confirming
 it stays queued. Restart the service, match the UUID across both stores and
 the Loadout run, and confirm the sealed verdict. No worker listener is needed.
+
+For outbound upgrades use steps 1–4 above with the new release after
+draining jobs. Recreate the claims container to reload its bind mount,
+reload systemd and restart the pull and telemetry services. Keep pull.env
+in place. The legacy two-tier upgrade script refuses this configuration.
+The worker enforces WINVAL_VM_DEADLINE_S (default 3600 seconds) from local
+VM claim time, excluding queue and download time. Set it above the maximum
+VM runtime. An expired claim fails even if the VM is still working. A late
+result cannot overwrite this failure. The controller retries terminal
+input cleanup at startup and every five minutes of polling.

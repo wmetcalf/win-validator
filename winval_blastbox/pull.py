@@ -51,6 +51,28 @@ def controller(store, root, key, peer):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     lock = threading.Lock()
 
+    def cleanup(job):
+        jid = job.job_id
+        path = checked_path(root, jid, job.filename)
+        try:
+            path.unlink(missing_ok=True)
+            path.parent.rmdir()
+            path.parent.parent.rmdir()
+        except OSError:
+            log.warning("controller spool cleanup required for %s", jid)
+
+    def reconcile():
+        # The controller may have stopped between the database commit and unlink.
+        for entry in root.glob("????????-????-????-????-????????????"):
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            row = store.get(entry.name)
+            if row and row.status in (DONE, FAILED) and row.engine == ENGINE:
+                cleanup(row)
+
+    reconcile()
+    next_sweep = time.monotonic() + 300
+
     @app.middleware("http")
     async def check_peer(request, call_next):
         if not request.client or request.client.host != peer:
@@ -68,7 +90,11 @@ def controller(store, root, key, peer):
     def claim():
         # A lost reply, network outage or restart replays the same outstanding job.
         # There is one pool and one controller process, no reassignment on timeout.
+        nonlocal next_sweep
         with lock:
+            if time.monotonic() >= next_sweep:
+                reconcile()
+                next_sweep = time.monotonic() + 300
             running = store.list(status=RUNNING, limit=1)
             job = running[0] if running else store.claim_next(engine=ENGINE)
             if job is None:
@@ -105,17 +131,17 @@ def controller(store, root, key, peer):
                                       finished_at=time.time(), worker_runtime="vm",
                                       error="VM validation failed" if status == FAILED.value else None):
             raise HTTPException(409, "claim changed")
-        path = checked_path(root, jid, job.filename)
-        try:
-            path.unlink(missing_ok=True)
-            path.parent.rmdir()
-            path.parent.parent.rmdir()
-        except OSError:
-            log.warning("controller spool cleanup required for %s", jid)
+        cleanup(job)
         log.info("committed %s %s", jid, status)
         return Response(status_code=204)
 
     return BearerAuth(BodyCap(app, RESULT_LIMIT), key)
+
+
+def mark_progress():
+    marker = os.environ.get("WINVAL_POLL_MARKER")
+    if marker:
+        Path(marker).touch(mode=0o644)
 
 
 def stage(store, root, task, response, limit):
@@ -143,6 +169,7 @@ def stage(store, root, task, response, limit):
                     raise ValueError("oversized input")
                 digest.update(data)
                 f.write(data)
+                mark_progress()
             if digest.hexdigest() != task["sha256"]:
                 raise ValueError("input digest mismatch")
             f.flush()
@@ -181,6 +208,7 @@ class Worker:
     def __init__(self, store, root, key, host, port):
         self.store, self.root = store, root
         self.key, self.host, self.port = key, host, port
+        self.deadline = env_int("WINVAL_VM_DEADLINE_S", 3600, floor=1)
         self.limit = upload_mb() * CHUNK
 
     def request(self, path, claim=None, body=None, task=None):
@@ -227,8 +255,19 @@ class Worker:
         elif (local.engine != ENGINE or local.input_sha256 != task["sha256"]
               or local.filename != task["filename"] or (local.params or {}) != (task.get("params") or {})):
             raise RuntimeError("local identity conflict")
-        elif local.status in (RUNNING, JobStatus.QUEUED):
+        elif local.status == JobStatus.QUEUED:
             return
+        elif local.status == RUNNING:
+            # A lost terminal write can strand the manager's claim. The same
+            # CAS used by the manager ensures a late verdict cannot overwrite us.
+            if time.time() - (local.started_at or local.created_at) < self.deadline:
+                return
+            if not self.store.update_if_status(
+                    jid, RUNNING, expect_claim_id=local.claim_id, status=FAILED,
+                    finished_at=time.time(), error="VM claim deadline exceeded"):
+                return
+            log.error("expired local VM claim for %s", jid)
+            status, summary = FAILED, {}
         else:
             status = DONE if local.status == DONE else FAILED
             summary = local.result_summary or {}
@@ -257,12 +296,10 @@ def main():
     elif os.environ["WINVAL_ROLE"] == "worker":
         worker = Worker(store, root, key, str(peer), env_int("WINVAL_PORT", 18559, floor=1))
         delay = 1
-        marker = os.environ.get("WINVAL_POLL_MARKER")
         while True:
             try:
                 worker.tick()
-                if marker:
-                    Path(marker).touch(mode=0o644)
+                mark_progress()
                 delay = 1
             except Exception as exc:
                 log.warning("pull retry after %s", type(exc).__name__)
