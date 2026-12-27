@@ -25,5 +25,5 @@ jobs:
       # winval_blastbox imports blastbox.host, whose chain reaches structlog and redis.
       # Those live in the extra, not in blastbox's base dependencies, so installing
       # blastbox alone leaves the suite unable to collect.
-      - run: pip install "blastbox[host]>=0.1.33" pytest
+      - run: pip install "blastbox[host]>=0.1.33" pytest httpx2
       - run: pytest

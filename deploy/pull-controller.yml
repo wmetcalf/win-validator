@@ -1,0 +1,41 @@
+name: winval-control
+x-common: &common
+  image: winval-ingress:80c2ec9
+  restart: unless-stopped
+  user: '65534:65534'
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  init: true
+  logging: {driver: local}
+  tmpfs: ['/tmp:size=2g,mode=1777']
+x-config: &config
+  BLASTBOX_DATABASE_URL: sqlite:////state/controller.sqlite
+  WINVAL_JOB_ROOT: /state/jobs
+  WINVAL_API_KEY_FILE: /run/access.key
+  AUTHENTICODE_MAX_UPLOAD_MB: '1024'
+services:
+  submit:
+    <<: *common
+    environment:
+      <<: *config
+      WINVAL_TLS_CERT: /tls/tls.crt
+      WINVAL_TLS_KEY: /tls/tls.key
+    volumes:
+      - ./state:/state
+      - ./submit.key:/run/access.key:ro
+      - /home/coz/loadout-worker-control-20261023/tls-telemetry-20261208:/tls:ro
+    ports: ['172.18.101.15:18099:8099']
+  claims:
+    <<: *common
+    command: ['python','-B','-m','winval_blastbox.pull']
+    environment:
+      <<: *config
+      WINVAL_ROLE: controller
+      WINVAL_WG_BIND: 10.77.0.1
+      WINVAL_WG_PEER: 10.77.0.3
+    volumes:
+      - ./state:/state
+      - ./pull.key:/run/access.key:ro
+      - ./pull.py:/app/winval_blastbox/pull.py:ro
+    network_mode: host
