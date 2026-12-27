@@ -143,3 +143,18 @@ def test_upgrade_refuses_to_restore_ingress(tmp_path):
                             env={**os.environ, "WINVAL_SKIP_ROOT_CHECK": "1", "WINVAL_ETC": str(tmp_path),
                                  "WINVAL_ROOT": str(tmp_path / "absent")}, capture_output=True)
     assert result.returncode and b"outbound workers" in result.stderr
+
+
+def test_reconcile_rowless_input_only_after_grace(tmp_path):
+    import os
+    store = SqlJobStore(f"sqlite:///{tmp_path}/local.db")
+    for old in (False, True):
+        job = Job.new(engine="authenticode", filename="file")
+        path = checked_path(tmp_path, job.job_id, job.filename)
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"interrupted")
+        if old:
+            for p in (path, path.parent, path.parent.parent):
+                os.utime(p, (1, 1))
+        controller(store, tmp_path, "x"*48, "testclient")
+        assert path.exists() != old

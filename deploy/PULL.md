@@ -67,3 +67,4 @@ VM claim time, excluding queue and download time. Set it above the maximum
 VM runtime. An expired claim fails even if the VM is still working. A late
 result cannot overwrite this failure. The controller retries terminal
 input cleanup at startup and every five minutes of polling.
+Rowless submissions are removed after 24 hours without input activity.

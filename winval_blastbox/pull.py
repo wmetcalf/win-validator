@@ -54,6 +54,8 @@ def controller(store, root, key, peer):
     def cleanup(job):
         jid = job.job_id
         path = checked_path(root, jid, job.filename)
+        if path.parent.is_symlink() or path.parent.parent.is_symlink():
+            return
         try:
             path.unlink(missing_ok=True)
             path.parent.rmdir()
@@ -61,14 +63,42 @@ def controller(store, root, key, peer):
         except OSError:
             log.warning("controller spool cleanup required for %s", jid)
 
+    def cleanup_abandoned(entry):
+        # Multipart parsing finishes before ingress creates the UUID directory.
+        # Allow a day for the local copy and queue transaction. Check the file
+        # as well as the directory, whose mtime stops changing during writes.
+        cutoff = time.time() - 86400
+        if str(uuid.UUID(entry.name)) != entry.name or entry.stat().st_mtime >= cutoff:
+            return
+        inputs = entry / "input"
+        if inputs.is_symlink():
+            return
+        files = list(inputs.iterdir()) if inputs.exists() else []
+        if inputs.exists() and inputs.stat().st_mtime >= cutoff:
+            return
+        if any(f.is_symlink() or not f.is_file() or f.stat().st_mtime >= cutoff for f in files):
+            return
+        if store.get(entry.name) is not None:
+            return
+        for f in files:
+            f.unlink()
+        if inputs.exists():
+            inputs.rmdir()
+        entry.rmdir()
+
     def reconcile():
         # The controller may have stopped between the database commit and unlink.
         for entry in root.glob("????????-????-????-????-????????????"):
             if entry.is_symlink() or not entry.is_dir():
                 continue
             row = store.get(entry.name)
-            if row and row.status in (DONE, FAILED) and row.engine == ENGINE:
-                cleanup(row)
+            try:
+                if row is None:
+                    cleanup_abandoned(entry)
+                elif row.status in (DONE, FAILED) and row.engine == ENGINE:
+                    cleanup(row)
+            except (OSError, ValueError):
+                log.warning("skipped unrecognized or busy spool entry")
 
     reconcile()
     next_sweep = time.monotonic() + 300
