@@ -1,0 +1,35 @@
+[Unit]
+Description=Outbound Windows Authenticode job pull and result delivery
+After=docker.service network-online.target wg-quick@bbwg0.service winval-pool-manager.service
+Wants=network-online.target wg-quick@bbwg0.service
+StartLimitIntervalSec=0
+
+[Service]
+User=winval-pull
+Group=winval-pull
+WorkingDirectory=/opt/win-validator
+EnvironmentFile=/etc/winval/pull.env
+RuntimeDirectory=winval-pull
+Environment=WINVAL_POLL_MARKER=/run/winval-pull/last_success
+Environment=WINVAL_ROLE=worker
+Environment=WINVAL_JOB_ROOT=/var/lib/winval/jobs
+Environment=WINVAL_WG_INTERFACE=bbwg0
+Environment=WINVAL_WG_PEER=10.77.0.1
+Environment=WINVAL_PORT=18559
+ExecStart=/opt/win-validator/.venv/bin/python -B -m winval_blastbox.pull
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+ReadWritePaths=/var/lib/winval/jobs
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1 10.77.0.1
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

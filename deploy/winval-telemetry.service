@@ -1,0 +1,25 @@
+[Unit]
+Description=Outbound Windows validator pool telemetry
+After=network-online.target wg-quick@bbwg0.service winval-pool-manager.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/winval/telemetry.env
+ExecStart=/opt/win-validator/.venv/bin/python -IB /usr/local/libexec/winval-telemetry.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1 10.77.0.1
+
+[Install]
+WantedBy=multi-user.target
