@@ -25,7 +25,7 @@ traffic. The VM is disposable and has no controller credentials.
 3. Keep the worker's loopback-only PostgreSQL, local job spool and existing
    isolated VM pool manager. Install winval_blastbox/pull.py in the active
    worker package. Create a non-login winval-pull service account and group.
-   Grant that account write access to the job spool, never the root scratch
+   Grant that account read and write access to the job spool, never the root scratch
    tree, guest keys or libvirt. Install winval-pull.service, adjusting paths,
    network restrictions and addresses together. Put the local database URL
    and the worker key in a root-only /etc/winval/pull.env as

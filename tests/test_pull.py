@@ -158,3 +158,24 @@ def test_reconcile_rowless_input_only_after_grace(tmp_path):
                 os.utime(p, (1, 1))
         controller(store, tmp_path, "x"*48, "testclient")
         assert path.exists() != old
+
+
+def test_publish_syncs_directories_before_queueing(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    store = SqlJobStore(f"sqlite:///{tmp_path}/local.db")
+    jid = Job.new(engine="authenticode", filename="file").job_id
+    task = dict(job_id=jid, filename="file", sha256=hashlib.sha256(b"abc").hexdigest())
+    synced = []
+    original = os.fsync
+
+    def record(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            assert store.get(jid) is None
+            synced.append(os.fstat(fd).st_ino)
+        original(fd)
+
+    monkeypatch.setattr(os, "fsync", record)
+    stage(store, tmp_path, task, io.BytesIO(b"abc"), 3)
+    assert synced == [p.stat().st_ino for p in (tmp_path / jid / "input", tmp_path / jid, tmp_path)]

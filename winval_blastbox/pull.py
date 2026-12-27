@@ -205,6 +205,14 @@ def stage(store, root, task, response, limit):
             f.flush()
             os.fsync(f.fileno())
             tmp.replace(path)
+            # Persist the rename and both new directory entries before the
+            # independent PostgreSQL transaction makes this input claimable.
+            for directory in (path.parent, path.parent.parent, root):
+                fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
         finally:
             tmp.unlink(missing_ok=True)
     job = Job.new(engine=ENGINE, filename=name)
