@@ -128,11 +128,12 @@ def controller(store, root, key, peer):
                 next_sweep = time.monotonic() + 300
             running = store.list(status=RUNNING, limit=1)
             job = running[0] if running else store.claim_next(engine=ENGINE)
-            contact()
             if job is None:
+                contact()
                 return Response(status_code=204)
             if job.engine != ENGINE or not job.claim_id:
                 raise HTTPException(409, "invalid queue")
+            contact()
             return dict(job_id=job.job_id, claim=job.claim_id, filename=job.filename,
                         params=job.params, sha256=job.input_sha256)
 

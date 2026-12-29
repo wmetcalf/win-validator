@@ -200,3 +200,18 @@ def test_contact_only_after_authenticated_poll(tmp_path, monkeypatch):
     assert view["nodes"][0]["engines"][0]["name"] == "authenticode"
     monkeypatch.setattr(live.time, "time", lambda: view["generated_at"] + 46)
     assert live.snapshot()["config"]["worker_online"] is False
+
+
+def test_invalid_replay_does_not_renew_contact(tmp_path, monkeypatch):
+    from winval_blastbox import dispatcher_liveness as live
+
+    monkeypatch.setattr(live, "ROOT", tmp_path)
+    store = SqlJobStore(f"sqlite:///{tmp_path}/store.db")
+    job = Job.new(engine="authenticode", filename="sample.exe")
+    store.create(job)
+    store.update(job.job_id, status=JobStatus.RUNNING)
+    key = "x" * 48
+    with TestClient(controller(store, tmp_path, key, "testclient")) as c:
+        c.headers["Authorization"] = "Bearer " + key
+        assert c.post("/claim").status_code == 409
+    assert not (tmp_path / "poll").exists()
