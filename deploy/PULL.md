@@ -12,7 +12,9 @@ traffic. The VM is disposable and has no controller credentials.
 1. Use a dedicated queue and exactly one controller process and one pull
    process per pool. The supplied Compose file illustrates the existing
    private deployment. Set addresses, TLS directory and image tag for the
-   deployment. Place the package's pull.py beside the Compose file, with
+   deployment. Create a contact directory owned by UID 65534 with mode 0700.
+   Place pull.py, ingress.py and dispatcher_liveness.py from the same
+   winval_blastbox release beside the Compose file, with
    a private state directory writable by UID 65534. Use different random
    256-bit keys for submit.key and pull.key, readable only by that UID.
    Mount a matching controller TLS identity. Use a local persistent

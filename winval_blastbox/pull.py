@@ -23,7 +23,6 @@ import uuid
 from blastbox.host.jobs.base import Job, JobStatus
 from blastbox.host.jobs.factory import build_job_store_from_env
 
-from .dispatcher_liveness import contact
 from .auth import BearerAuth, load_api_key
 from .body_cap import BodyCap
 from .knobs import ENGINE, env_int, upload_mb
@@ -45,6 +44,7 @@ def checked_path(root, jid, name):
 
 
 def controller(store, root, key, peer):
+    from .dispatcher_liveness import contact
     """Separate from the submitter API. Never expose either credential to the other."""
     from fastapi import FastAPI, Header, HTTPException, Response
     from fastapi.responses import StreamingResponse
