@@ -24,6 +24,9 @@ services:
     volumes:
       - ./state:/state
       - ./submit.key:/run/access.key:ro
+      - ./ingress.py:/app/winval_blastbox/ingress.py:ro
+      - ./dispatcher_liveness.py:/app/winval_blastbox/dispatcher_liveness.py:ro
+      - ./contact:/run/loadout-claims/winval:ro
       - /home/coz/loadout-worker-control-20261023/tls-telemetry-20261208:/tls:ro
     ports: ['172.18.101.15:18099:8099']
   claims:
@@ -38,4 +41,6 @@ services:
       - ./state:/state
       - ./pull.key:/run/access.key:ro
       - ./pull.py:/app/winval_blastbox/pull.py:ro
+      - ./dispatcher_liveness.py:/app/winval_blastbox/dispatcher_liveness.py:ro
+      - ./contact:/run/loadout-claims:rw
     network_mode: host

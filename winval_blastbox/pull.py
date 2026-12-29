@@ -44,6 +44,7 @@ def checked_path(root, jid, name):
 
 
 def controller(store, root, key, peer):
+    from .dispatcher_liveness import contact
     """Separate from the submitter API. Never expose either credential to the other."""
     from fastapi import FastAPI, Header, HTTPException, Response
     from fastapi.responses import StreamingResponse
@@ -128,9 +129,11 @@ def controller(store, root, key, peer):
             running = store.list(status=RUNNING, limit=1)
             job = running[0] if running else store.claim_next(engine=ENGINE)
             if job is None:
+                contact()
                 return Response(status_code=204)
             if job.engine != ENGINE or not job.claim_id:
                 raise HTTPException(409, "invalid queue")
+            contact()
             return dict(job_id=job.job_id, claim=job.claim_id, filename=job.filename,
                         params=job.params, sha256=job.input_sha256)
 
@@ -144,6 +147,7 @@ def controller(store, root, key, peer):
         def chunks():
             with path.open('rb') as f:
                 while data := f.read(CHUNK):
+                    contact("progress")
                     yield data
 
         return StreamingResponse(chunks(), media_type="application/octet-stream")

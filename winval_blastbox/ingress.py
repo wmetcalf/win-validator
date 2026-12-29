@@ -92,6 +92,14 @@ def healthz() -> dict:
             "queued": _store.count(JobStatus.QUEUED), "job_root": str(JOB_ROOT)}
 
 
+@app.get("/v1/fleet/liveness")
+def dispatcher_liveness():
+    from .dispatcher_liveness import ROOT, snapshot
+    if not (ROOT / "winval").is_dir():
+        raise HTTPException(503, "pull telemetry unavailable")
+    return snapshot()
+
+
 @app.post("/scan", status_code=202)
 async def scan(file: UploadFile = File(...), rev: str = Form(""), scripts: str = Form("")) -> dict:
     """``rev`` (online|offline|none) and ``scripts`` (ps|native) set this job's AUTHENTICODE_REV / AUTHENTICODE_SCRIPTS;

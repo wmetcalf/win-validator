@@ -46,7 +46,7 @@ def call(app, method, path, headers=(), body_chunks=(b"",)):
 
 
 AUTH = ("Authorization", f"Bearer {TEST_API_KEY}")
-PROTECTED = [("GET", "/"), ("GET", "/jobs"), ("GET", "/jobs?limit=5"), ("POST", "/scan"), ("GET", "/scan/abc"),
+PROTECTED = [("GET", "/v1/fleet/liveness"), ("GET", "/"), ("GET", "/jobs"), ("GET", "/jobs?limit=5"), ("POST", "/scan"), ("GET", "/scan/abc"),
              ("GET", "/cert/" + "a" * 64), ("GET", "/docs"), ("GET", "/openapi.json"), ("GET", "/nonexistent"),
              ("HEAD", "/healthz"), ("POST", "/healthz"), ("GET", "/healthz/")]
 
