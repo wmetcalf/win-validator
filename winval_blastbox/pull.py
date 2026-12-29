@@ -147,6 +147,7 @@ def controller(store, root, key, peer):
         def chunks():
             with path.open('rb') as f:
                 while data := f.read(CHUNK):
+                    contact("progress")
                     yield data
 
         return StreamingResponse(chunks(), media_type="application/octet-stream")

@@ -5,25 +5,33 @@ from pathlib import Path
 ROOT = Path("/run/loadout-claims")
 
 
-def contact():
+def contact(marker="poll"):
     try:
-        (ROOT / "poll").touch()
+        (ROOT / marker).touch()
     except OSError:
         # Optional telemetry must never interfere with delivery of a claim.
         pass
 
 
-def snapshot():
+def _stamp(name, now):
     try:
-        stamp = (ROOT / "winval" / "poll").stat().st_mtime
+        stamp = (ROOT / "winval" / name).stat().st_mtime
     except FileNotFoundError:
         stamp = 0
-    now = time.time()
     if now < stamp <= now + 1:
         stamp = now
-    online = None if stamp > now else stamp > 0 and now - stamp <= 45
+    return stamp
+
+
+def snapshot():
+    now = time.time()
+    stamp = _stamp("poll", now)
+    progress = _stamp("progress", now)
+    active = progress > stamp and 0 <= now - progress <= 45
+    latest = max(stamp, progress)
+    online = None if latest > now else latest > 0 and now - latest <= 45
     return {"generated_at": now, "alerts": [],
             "config": {"claim_contact": True, "worker_online": online},
-            "nodes": [{"node_id": "winval", "last_heartbeat_at": stamp,
-                       "last_claim_at": stamp, "dispatch_active": False,
+            "nodes": [{"node_id": "winval", "last_heartbeat_at": latest,
+                       "last_claim_at": stamp, "dispatch_active": active,
                        "engines": [{"name": "authenticode", "last_claim_at": stamp}]}]}

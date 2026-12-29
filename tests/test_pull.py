@@ -10,7 +10,9 @@ from blastbox.host.jobs.sql_store import SqlJobStore
 from winval_blastbox.pull import Worker, checked_path, controller, stage
 
 
-def test_durable_claim_and_completion(tmp_path):
+def test_durable_claim_and_completion(tmp_path, monkeypatch):
+    from winval_blastbox import dispatcher_liveness as live
+    monkeypatch.setattr(live, "ROOT", tmp_path)
     url = f"sqlite:///{tmp_path}/store.db"
     store = SqlJobStore(url)
     job = Job.new(engine="authenticode", filename="sample.exe")
@@ -34,6 +36,7 @@ def test_durable_claim_and_completion(tmp_path):
         assert c.get("/input/" + job.job_id).status_code == 409
         c.headers["X-Claim"] = task["claim"]
         assert c.get("/input/" + job.job_id).content == data
+        assert (tmp_path / "progress").exists()
         body = dict(status="done", summary={"status": "NotSigned"}, sha256=task["sha256"])
         result = "/result/" + job.job_id
         assert c.post(result, json={**body,"sha256":"wrong"}).status_code == 400
@@ -215,3 +218,21 @@ def test_invalid_replay_does_not_renew_contact(tmp_path, monkeypatch):
         c.headers["Authorization"] = "Bearer " + key
         assert c.post("/claim").status_code == 409
     assert not (tmp_path / "poll").exists()
+
+
+def test_download_keeps_contact_without_faking_a_poll(tmp_path, monkeypatch):
+    import os
+    from winval_blastbox import dispatcher_liveness as live
+    node = tmp_path / "winval"
+    node.mkdir()
+    monkeypatch.setattr(live, "ROOT", node)
+    live.contact()
+    os.utime(node / "poll", (100, 100))
+    live.contact("progress")
+    monkeypatch.setattr(live, "ROOT", tmp_path)
+    view = live.snapshot()
+    assert view["config"]["worker_online"] is True
+    assert view["nodes"][0]["dispatch_active"] is True
+    assert view["nodes"][0]["last_claim_at"] == 100
+    monkeypatch.setattr(live.time, "time", lambda: view["generated_at"] + 46)
+    assert live.snapshot()["config"]["worker_online"] is False
