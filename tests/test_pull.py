@@ -179,3 +179,24 @@ def test_publish_syncs_directories_before_queueing(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "fsync", record)
     stage(store, tmp_path, task, io.BytesIO(b"abc"), 3)
     assert synced == [p.stat().st_ino for p in (tmp_path / jid / "input", tmp_path / jid, tmp_path)]
+
+
+def test_contact_only_after_authenticated_poll(tmp_path, monkeypatch):
+    from winval_blastbox import dispatcher_liveness as live
+
+    node = tmp_path / "winval"
+    node.mkdir()
+    key = "x" * 48
+    store = SqlJobStore(f"sqlite:///{tmp_path}/store.db")
+    monkeypatch.setattr(live, "ROOT", node)
+    with TestClient(controller(store, tmp_path, key, "testclient")) as c:
+        assert c.post("/claim").status_code == 401
+        assert not (node / "poll").exists()
+        c.headers["Authorization"] = "Bearer " + key
+        assert c.post("/claim").status_code == 204
+    monkeypatch.setattr(live, "ROOT", tmp_path)
+    view = live.snapshot()
+    assert view["config"]["worker_online"] is True
+    assert view["nodes"][0]["engines"][0]["name"] == "authenticode"
+    monkeypatch.setattr(live.time, "time", lambda: view["generated_at"] + 46)
+    assert live.snapshot()["config"]["worker_online"] is False

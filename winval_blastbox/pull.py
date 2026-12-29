@@ -23,6 +23,7 @@ import uuid
 from blastbox.host.jobs.base import Job, JobStatus
 from blastbox.host.jobs.factory import build_job_store_from_env
 
+from .dispatcher_liveness import contact
 from .auth import BearerAuth, load_api_key
 from .body_cap import BodyCap
 from .knobs import ENGINE, env_int, upload_mb
@@ -127,6 +128,7 @@ def controller(store, root, key, peer):
                 next_sweep = time.monotonic() + 300
             running = store.list(status=RUNNING, limit=1)
             job = running[0] if running else store.claim_next(engine=ENGINE)
+            contact()
             if job is None:
                 return Response(status_code=204)
             if job.engine != ENGINE or not job.claim_id:

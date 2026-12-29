@@ -112,3 +112,9 @@ envelope; 4/4 verdicts match the corpus `results.jsonl` reference). myatg.exe is
 the golden as the `--serve-http` ONSTART agent (no per-boot compile); `rev`/`scripts` default to the engine
 process's setting (above) and a scan request may set them per job (`rev`/`scripts` form fields). Follow-ups: the P4 `ember-legacy`/`ember-2024` ML engines (the orchestrator
 already fans out to them).
+
+For split pull deployments, mount a dedicated directory writable at
+`/run/loadout-claims` on the claims controller and read-only at
+`/run/loadout-claims/winval` on the submission API. The authenticated
+`GET /v1/fleet/liveness` reports contact for 45 seconds after a successful
+poll, including an empty poll or replay. Keep polling during validation.
