@@ -20,6 +20,8 @@ def test_signature_and_configuration(monkeypatch, tmp_path):
     with pytest.raises(ValueError):
         sign_summary("j", "a", "sample.exe", params, signed)
     sig = bytes.fromhex(signed.pop("validator_receipt"))
-    assert signed == original
-    parts = ["win-validator/authenticode/v1", "j", "a", "sample.exe", params, "done", original]
+    assert signed["status"] == signed["myatg_status"] == "NotSigned"
+    assert "revocation" in signed
+    assert original == {"verdict": {"status": "NotSigned"}}
+    parts = ["win-validator/authenticode/v1", "j", "a", "sample.exe", params, "done", signed]
     key.public_key().verify(sig, json.dumps(parts, sort_keys=True, separators=(",", ":")).encode())

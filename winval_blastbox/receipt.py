@@ -16,6 +16,12 @@ def sign_summary(job_id, digest, filename, params, summary):
     key = load_pem_private_key(Path(path).read_bytes(), password=None)
     if not isinstance(key, Ed25519PrivateKey):
         raise ValueError("expected Ed25519 validator key")
+    # Normalize older pool rows before signing, never on the read path.
+    verdict = summary.get("verdict")
+    if verdict and not summary.get("status"):
+        from .revocation import verdict_revocation, verdict_status
+        summary = dict(summary, status=verdict_status(verdict),
+                       myatg_status=verdict.get("status"), revocation=verdict_revocation(verdict))
     payload = ["win-validator/authenticode/v1", job_id, digest, filename, params or {}, "done", summary]
     wire = json.dumps(payload, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
     return {**summary, "validator_receipt": key.sign(wire).hex()}
