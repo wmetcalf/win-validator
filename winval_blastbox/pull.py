@@ -351,6 +351,10 @@ def main():
         delay = 1
         while True:
             try:
+                # Validate credentials before claiming work or reporting health.
+                if "WINVAL_RESULT_KEY" in os.environ:
+                    from .receipt import load_key
+                    load_key()
                 worker.tick()
                 mark_progress()
                 delay = 1

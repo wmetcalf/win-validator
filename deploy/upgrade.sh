@@ -205,7 +205,7 @@ git checkout -B "$branch" "refs/remotes/origin/$branch"   # by the remote ref, n
 # a crash or a reboot from here on would otherwise leave or start the new code under the old unit and latch the pool-manager failed
 install -m 0644 deploy/*.service deploy/*.timer /etc/systemd/system/   # its own line: in an AND-list a failed install was exempt from set -e and the restart ran under the OLD unit
 systemctl daemon-reload
-"$ROOT/.venv/bin/pip" install --upgrade "blastbox>=0.1.33" "psycopg[binary,pool]" redis fastapi "uvicorn[standard]" python-multipart prometheus_client
+"$ROOT/.venv/bin/pip" install --upgrade "cryptography>=42" "blastbox>=0.1.33" "psycopg[binary,pool]" redis fastapi "uvicorn[standard]" python-multipart prometheus_client
 # every knob the README's upgrade section names; new knobs have defaults. REDACTED on both sides: the live URL line carries the
 # database password, and this diff is stdout — of an invocation the README pipes, that lands in tee/script/CI logs
 # ...as LOGICAL lines: systemd joins a line ending in an odd number of backslashes with the next, so a URL continued onto the

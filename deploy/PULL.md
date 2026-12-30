@@ -87,3 +87,8 @@ enabling the public key. Pinned clients include a per-job challenge in
 the form. The worker signs it with the job settings. It is stripped before
 the VM receives its validation options. Drain accepted jobs before enabling
 verification because previous submissions do not contain a challenge.
+
+Install cryptography>=42 in the existing worker virtual environment before
+enabling WINVAL_RESULT_KEY, including on upgrades. Check that the worker
+service can read the credential. A configured but unreadable key prevents
+new claims until corrected.
