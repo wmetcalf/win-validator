@@ -18,8 +18,10 @@ Run:  python -m winval_blastbox.serve      (uvicorn on 0.0.0.0:8099, https when 
 from __future__ import annotations
 
 import hashlib
+import re
 import os
 from pathlib import Path
+from typing import Annotated
 
 from blastbox.host.jobs.base import Job, JobStatus
 from blastbox.host.jobs.factory import build_job_store_from_env
@@ -101,10 +103,14 @@ def dispatcher_liveness():
 
 
 @app.post("/scan", status_code=202)
-async def scan(file: UploadFile = File(...), rev: str = Form(""), scripts: str = Form("")) -> dict:
+async def scan(file: UploadFile = File(...), rev: str = Form(""), scripts: str = Form(""), challenge: Annotated[str, Form()] = "") -> dict:
     """``rev`` (online|offline|none) and ``scripts`` (ps|native) set this job's AUTHENTICODE_REV / AUTHENTICODE_SCRIPTS;
     blank = the pool-manager's environment. An unknown value is a 400 before anything is spooled."""
     params = _job_params(rev=rev, scripts=scripts)
+    if challenge:
+        if not re.fullmatch("[a-f0-9]{64}", challenge):
+            raise HTTPException(400, "invalid result challenge")
+        params["AUTHENTICODE_CHALLENGE"] = challenge
     name = Path(file.filename or "input").name
     if not name or name in (".", "..") or "\x00" in name:   # '.', '..' and '/' have an empty basename (the spool path would be the input DIRECTORY); a NUL made open() raise ValueError as a 500 with a rowless dir left behind
         raise HTTPException(status_code=400, detail="filename has no usable name")

@@ -81,3 +81,9 @@ raw public key in hex after all workers sign and older jobs drain. Keep the
 private key off the controller. The signature binds the job ID, input SHA-256, filename,
 per-job validator settings and entire verdict summary. It authenticates the
 pull worker's report, without attesting the guest or the PE signer.
+
+Upgrade the submit API, pool manager and pull worker together before
+enabling the public key. Pinned clients include a per-job challenge in
+the form. The worker signs it with the job settings. It is stripped before
+the VM receives its validation options. Drain accepted jobs before enabling
+verification because previous submissions do not contain a challenge.

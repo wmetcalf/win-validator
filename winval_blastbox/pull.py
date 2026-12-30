@@ -185,6 +185,8 @@ def stage(store, root, task, response, limit):
     path = checked_path(root, jid, name)
     params = task.get("params") or {}
     if not isinstance(params, dict) or any(
+            (not isinstance(v, str) or not re.fullmatch("[a-f0-9]{64}", v))
+            if k == "AUTHENTICODE_CHALLENGE" else
             v not in {"AUTHENTICODE_REV": ("online", "offline", "none"),
                       "AUTHENTICODE_SCRIPTS": ("ps", "native")}.get(k, ())
             for k, v in params.items()):

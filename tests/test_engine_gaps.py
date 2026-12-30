@@ -930,3 +930,14 @@ def test_the_cli_refuses_a_malformed_lock_as_a_configuration_error(tmp_path, mon
     monkeypatch.setenv("AUTHENTICODE_LOCK_PARAMS", "treu")
     assert host_runner.main([str(_sample(tmp_path))]) == 2
     assert "AUTHENTICODE_LOCK_PARAMS" in capsys.readouterr().err
+
+
+def test_result_challenge_is_bound_at_ingress(tmp_path, monkeypatch):
+    from fastapi import HTTPException
+    ingress = _ingress(monkeypatch, tmp_path)
+    def submit(token):
+        return asyncio.run(ingress.scan(file=_Upload("a.exe", b"MZ"), rev="", scripts="", challenge=token))
+    with pytest.raises(HTTPException):
+        submit("invalid")
+    job = ingress._store.get(submit("b"*64)["job_id"])
+    assert job.params == {"AUTHENTICODE_CHALLENGE": "b"*64}
