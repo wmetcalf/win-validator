@@ -236,3 +236,25 @@ def test_download_keeps_contact_without_faking_a_poll(tmp_path, monkeypatch):
     assert view["nodes"][0]["last_claim_at"] == 100
     monkeypatch.setattr(live.time, "time", lambda: view["generated_at"] + 46)
     assert live.snapshot()["config"]["worker_online"] is False
+
+
+def test_unavailable_signer_fails_closed_and_returns_claim(tmp_path, monkeypatch):
+    monkeypatch.setenv("WINVAL_RESULT_KEY", str(tmp_path / "missing"))
+    store = SqlJobStore(f"sqlite:///{tmp_path}/local.db")
+    job = Job.new(engine="authenticode", filename="file")
+    job.input_sha256 = "a"*64
+    store.create(job)
+    local = store.claim_next(engine="authenticode")
+    store.update_if_status(job.job_id, JobStatus.RUNNING, expect_claim_id=local.claim_id,
+                           status=JobStatus.DONE, result_summary={"status": "NotSigned"})
+    worker = Worker(store, tmp_path, "key", "127.0.0.1", 1234)
+    replies = []
+
+    def request(path, claim=None, body=None):
+        if path == "/claim":
+            return dict(job_id=job.job_id, filename="file", claim="proof", sha256=job.input_sha256)
+        replies.append(json.loads(body))
+
+    worker.request = request
+    worker.tick()
+    assert replies == [dict(status="failed", summary={}, sha256=job.input_sha256)]
