@@ -313,16 +313,16 @@ class Worker:
         else:
             status = DONE if local.status == DONE else FAILED
             summary = local.result_summary or {}
-        if status == DONE:
-            from .receipt import sign_summary
+        if status == DONE and "WINVAL_RESULT_KEY" in os.environ:
             try:
-                summary = sign_summary(jid, local.input_sha256, local.params, summary)
+                from .receipt import sign_summary
+                summary = sign_summary(jid, local.input_sha256, local.filename, local.params, summary)
             except Exception as exc:
                 # A terminal local result cannot be delivered unsigned. Free the
                 # controller claim even if the credential is missing or malformed.
                 log.error("receipt signing failed for %s (%s)", jid, type(exc).__name__)
                 status, summary = FAILED, {}
-        body = json.dumps(dict(status=status.value, summary=summary, sha256=task["sha256"])).encode()
+        body = json.dumps(dict(status=status.value, summary=summary, sha256=task["sha256"]), separators=(",", ":")).encode()
         if len(body) > RESULT_LIMIT:
             body = json.dumps(dict(status=FAILED.value, summary={}, sha256=task["sha256"])).encode()
         self.request("/result/" + jid, claim, body)

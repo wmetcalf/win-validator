@@ -55,7 +55,7 @@ def _summary(job: Job) -> dict:
     shows myatg's bare Valid for a verdict whose revocation went unchecked."""
     rs = dict(job.result_summary or {})
     v = rs.get("verdict") or {}
-    if v and not rs.get("status"):
+    if v and not rs.get("status") and "validator_receipt" not in rs:
         rs["status"] = verdict_status(v)
         rs["myatg_status"] = v.get("status")
         rs["revocation"] = verdict_revocation(v)

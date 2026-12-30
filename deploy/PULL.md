@@ -25,7 +25,7 @@ traffic. The VM is disposable and has no controller credentials.
    the local tunnel IP. The worker binds its socket to the tunnel device and
    does not follow redirects or use a proxy.
 3. Keep the worker's loopback-only PostgreSQL, local job spool and existing
-   isolated VM pool manager. Install winval_blastbox/pull.py in the active
+   isolated VM pool manager. Install pull.py and receipt.py together in the active winval_blastbox
    worker package. Create a non-login winval-pull service account and group.
    Grant that account read and write access to the job spool, never the root scratch
    tree, guest keys or libvirt. Install winval-pull.service, adjusting paths,
@@ -78,6 +78,6 @@ PEM file, preferably supplied with systemd LoadCredential. Only completed
 results are signed. The controller forwards the signed summary unchanged.
 Configure LOADOUT_AUTHENTICODE_RESULT_PUBLIC_KEY on Loadout with the 32-byte
 raw public key in hex after all workers sign and older jobs drain. Keep the
-private key off the controller. The signature binds the job ID, input SHA-256,
+private key off the controller. The signature binds the job ID, input SHA-256, filename,
 per-job validator settings and entire verdict summary. It authenticates the
 pull worker's report, without attesting the guest or the PE signer.
