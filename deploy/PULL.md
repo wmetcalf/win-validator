@@ -70,3 +70,14 @@ VM runtime. An expired claim fails even if the VM is still working. A late
 result cannot overwrite this failure. The controller retries terminal
 input cleanup at startup and every five minutes of polling.
 Rowless submissions are removed after 24 hours without input activity.
+
+### Signed Authenticode results
+
+Set WINVAL_RESULT_KEY on the pull worker to a worker-only Ed25519 private
+PEM file, preferably supplied with systemd LoadCredential. Only completed
+results are signed. The controller forwards the signed summary unchanged.
+Configure LOADOUT_AUTHENTICODE_RESULT_PUBLIC_KEY on Loadout with the 32-byte
+raw public key in hex after all workers sign and older jobs drain. Keep the
+private key off the controller. The signature binds the job ID, input SHA-256,
+per-job validator settings and entire verdict summary. It authenticates the
+pull worker's report, without attesting the guest or the PE signer.

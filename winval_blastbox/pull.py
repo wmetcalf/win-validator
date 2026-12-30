@@ -313,6 +313,9 @@ class Worker:
         else:
             status = DONE if local.status == DONE else FAILED
             summary = local.result_summary or {}
+        if status == DONE:
+            from .receipt import sign_summary
+            summary = sign_summary(jid, task["sha256"], task.get("params"), summary)
         body = json.dumps(dict(status=status.value, summary=summary, sha256=task["sha256"])).encode()
         if len(body) > RESULT_LIMIT:
             body = json.dumps(dict(status=FAILED.value, summary={}, sha256=task["sha256"])).encode()
