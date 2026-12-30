@@ -311,7 +311,9 @@ class PoolManager:
                 keep_input = True   # the evidence stays where it is: a consumed-and-unlinked spool would delete the answer to the question below
                 logger.warning("job %s: spooled input sha256 %s differs from the ingress's %s; the spool is kept for inspection", job.job_id, digest.hexdigest(), job.input_sha256)
                 raise PublicError("the spooled input does not match the sha256 the ingress recorded for it (changed after it was spooled?); the spool is kept for inspection")
-            env = self._runner.validate_to_dir(work / "input" / filename, work / "output", params=dict(job.params or {}))
+            params = dict(job.params or {})
+            params.pop("AUTHENTICODE_CHALLENGE", None)  # result binding, never a VM knob
+            env = self._runner.validate_to_dir(work / "input" / filename, work / "output", params=params)
             summary = _extract_verdict(env)
             # engine_error (VM/transport) and rejected (a per-job parameter the agent does not know) carry no verdict
             status = (JobStatus.FAILED if summary.get("envelope_status") in ("engine_error", "rejected")

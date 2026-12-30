@@ -27,7 +27,7 @@ is Postgres + that one directory.
 # without libvirt-dev); prometheus_client is a blastbox import outside its base deps.
 sudo git clone https://github.com/wmetcalf/win-validator /opt/win-validator
 sudo python3 -m venv --system-site-packages /opt/win-validator/.venv
-sudo /opt/win-validator/.venv/bin/pip install "blastbox>=0.1.33" "psycopg[binary,pool]" redis fastapi "uvicorn[standard]" python-multipart prometheus_client
+sudo /opt/win-validator/.venv/bin/pip install "cryptography>=42" "blastbox>=0.1.33" "psycopg[binary,pool]" redis fastapi "uvicorn[standard]" python-multipart prometheus_client
 cd /opt/win-validator
 
 # shared job_root (writable by the ingress container's uid + readable by the host pool-manager)

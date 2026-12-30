@@ -185,6 +185,8 @@ def stage(store, root, task, response, limit):
     path = checked_path(root, jid, name)
     params = task.get("params") or {}
     if not isinstance(params, dict) or any(
+            (not isinstance(v, str) or not re.fullmatch("[a-f0-9]{64}", v))
+            if k == "AUTHENTICODE_CHALLENGE" else
             v not in {"AUTHENTICODE_REV": ("online", "offline", "none"),
                       "AUTHENTICODE_SCRIPTS": ("ps", "native")}.get(k, ())
             for k, v in params.items()):
@@ -252,6 +254,12 @@ class Worker:
         self.key, self.host, self.port = key, host, port
         self.deadline = env_int("WINVAL_VM_DEADLINE_S", 3600, floor=1)
         self.limit = upload_mb() * CHUNK
+        # Load before claiming, then retain one credential for this worker
+        # lifetime so key rotation cannot interrupt delivery of a claimed job.
+        self.result_key = None
+        if "WINVAL_RESULT_KEY" in os.environ:
+            from .receipt import load_key
+            self.result_key = load_key()
 
     def request(self, path, claim=None, body=None, task=None):
         # Numeric WireGuard peer, no redirects, environment proxies or server-supplied URLs.
@@ -313,7 +321,17 @@ class Worker:
         else:
             status = DONE if local.status == DONE else FAILED
             summary = local.result_summary or {}
-        body = json.dumps(dict(status=status.value, summary=summary, sha256=task["sha256"])).encode()
+        if status == DONE and self.result_key is not None:
+            try:
+                from .receipt import sign_summary
+                summary = sign_summary(jid, local.input_sha256, local.filename, local.params, summary,
+                                       key=self.result_key)
+            except Exception as exc:
+                # A terminal local result cannot be delivered unsigned. Free the
+                # controller claim even if the credential is missing or malformed.
+                log.error("receipt signing failed for %s (%s)", jid, type(exc).__name__)
+                status, summary = FAILED, {}
+        body = json.dumps(dict(status=status.value, summary=summary, sha256=task["sha256"]), separators=(",", ":")).encode()
         if len(body) > RESULT_LIMIT:
             body = json.dumps(dict(status=FAILED.value, summary={}, sha256=task["sha256"])).encode()
         self.request("/result/" + jid, claim, body)

@@ -25,7 +25,7 @@ traffic. The VM is disposable and has no controller credentials.
    the local tunnel IP. The worker binds its socket to the tunnel device and
    does not follow redirects or use a proxy.
 3. Keep the worker's loopback-only PostgreSQL, local job spool and existing
-   isolated VM pool manager. Install winval_blastbox/pull.py in the active
+   isolated VM pool manager. Install pull.py and receipt.py together in the active winval_blastbox
    worker package. Create a non-login winval-pull service account and group.
    Grant that account read and write access to the job spool, never the root scratch
    tree, guest keys or libvirt. Install winval-pull.service, adjusting paths,
@@ -70,3 +70,27 @@ VM runtime. An expired claim fails even if the VM is still working. A late
 result cannot overwrite this failure. The controller retries terminal
 input cleanup at startup and every five minutes of polling.
 Rowless submissions are removed after 24 hours without input activity.
+
+### Signed Authenticode results
+
+Set WINVAL_RESULT_KEY on the pull worker to a worker-only Ed25519 private
+PEM file, preferably supplied with systemd LoadCredential. Only completed
+results are signed. The controller forwards the signed summary unchanged.
+Configure LOADOUT_AUTHENTICODE_RESULT_PUBLIC_KEY on Loadout with the 32-byte
+raw public key in hex after all workers sign and older jobs drain. Keep the
+private key off the controller. The signature binds the job ID, input SHA-256, filename,
+per-job validator settings and entire verdict summary. It authenticates the
+pull worker's report, without attesting the guest or the PE signer.
+
+Upgrade the submit API, pool manager and pull worker together before
+enabling the public key. Pinned clients include a per-job challenge in
+the form. The worker signs it with the job settings. It is stripped before
+the VM receives its validation options. Drain accepted jobs before enabling
+verification because previous submissions do not contain a challenge.
+
+Install cryptography>=42 in the existing worker virtual environment before
+enabling WINVAL_RESULT_KEY, including on upgrades. Check that the worker
+service can read the credential. A configured but unreadable key prevents
+new claims until corrected.
+The signing key is loaded once before the first claim. Restart the pull
+service after draining jobs when rotating this key.
