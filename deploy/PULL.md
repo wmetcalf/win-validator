@@ -92,3 +92,5 @@ Install cryptography>=42 in the existing worker virtual environment before
 enabling WINVAL_RESULT_KEY, including on upgrades. Check that the worker
 service can read the credential. A configured but unreadable key prevents
 new claims until corrected.
+The signing key is loaded once before the first claim. Restart the pull
+service after draining jobs when rotating this key.

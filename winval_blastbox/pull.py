@@ -254,6 +254,12 @@ class Worker:
         self.key, self.host, self.port = key, host, port
         self.deadline = env_int("WINVAL_VM_DEADLINE_S", 3600, floor=1)
         self.limit = upload_mb() * CHUNK
+        # Load before claiming, then retain one credential for this worker
+        # lifetime so key rotation cannot interrupt delivery of a claimed job.
+        self.result_key = None
+        if "WINVAL_RESULT_KEY" in os.environ:
+            from .receipt import load_key
+            self.result_key = load_key()
 
     def request(self, path, claim=None, body=None, task=None):
         # Numeric WireGuard peer, no redirects, environment proxies or server-supplied URLs.
@@ -315,10 +321,11 @@ class Worker:
         else:
             status = DONE if local.status == DONE else FAILED
             summary = local.result_summary or {}
-        if status == DONE and "WINVAL_RESULT_KEY" in os.environ:
+        if status == DONE and self.result_key is not None:
             try:
                 from .receipt import sign_summary
-                summary = sign_summary(jid, local.input_sha256, local.filename, local.params, summary)
+                summary = sign_summary(jid, local.input_sha256, local.filename, local.params, summary,
+                                       key=self.result_key)
             except Exception as exc:
                 # A terminal local result cannot be delivered unsigned. Free the
                 # controller claim even if the credential is missing or malformed.
@@ -351,10 +358,6 @@ def main():
         delay = 1
         while True:
             try:
-                # Validate credentials before claiming work or reporting health.
-                if "WINVAL_RESULT_KEY" in os.environ:
-                    from .receipt import load_key
-                    load_key()
                 worker.tick()
                 mark_progress()
                 delay = 1

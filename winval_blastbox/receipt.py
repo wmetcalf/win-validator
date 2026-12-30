@@ -17,8 +17,9 @@ def load_key():
     return key
 
 
-def sign_summary(job_id, digest, filename, params, summary):
-    key = load_key()
+def sign_summary(job_id, digest, filename, params, summary, *, key=None):
+    if key is None:
+        key = load_key()
     if key is None:
         return summary
     if "validator_receipt" in summary:

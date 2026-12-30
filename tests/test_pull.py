@@ -240,6 +240,10 @@ def test_download_keeps_contact_without_faking_a_poll(tmp_path, monkeypatch):
 
 def test_unavailable_signer_fails_closed_and_returns_claim(tmp_path, monkeypatch):
     monkeypatch.setenv("WINVAL_RESULT_KEY", str(tmp_path / "missing"))
+    with pytest.raises(FileNotFoundError):
+        Worker(None, tmp_path, "key", "127.0.0.1", 1234)
+    # A failure during actual signing must still return a terminal failure.
+    monkeypatch.setattr("winval_blastbox.receipt.load_key", lambda: object())
     store = SqlJobStore(f"sqlite:///{tmp_path}/local.db")
     job = Job.new(engine="authenticode", filename="file")
     job.input_sha256 = "a"*64
